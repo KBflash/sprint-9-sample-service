@@ -1,0 +1,1 @@
+{"object_id":20261203,"object_type":"order","payload":{"date":"2022-11-19 16:06:36","cost":300,"payment":300,"final_status":"CLOSED","restaurant":{"id":"restaurant-test"},"user":{"id":"user-test"},"order_items":[{"id":"product-test","price":300,"quantity":1}]}}

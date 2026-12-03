@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: local-test-only
     volumes:
       - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./stg_schema.sql:/docker-entrypoint-initdb.d/02-stg.sql:ro
       - cloud-lab-postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
@@ -23,13 +24,40 @@ services:
       interval: 10s
       timeout: 5s
       retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   topics:
     image: docker.redpanda.com/redpandadata/redpanda:v24.2.14
     depends_on:
       broker:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-c"]
-    command: ["set -e; rpk topic describe stg-orders --brokers broker:9092 >/dev/null 2>&1 || rpk topic create stg-orders --brokers broker:9092; rpk topic describe dds-orders --brokers broker:9092 >/dev/null 2>&1 || rpk topic create dds-orders --brokers broker:9092"]
+    command: ["set -e; rpk topic describe raw-orders --brokers broker:9092 >/dev/null 2>&1 || rpk topic create raw-orders --brokers broker:9092; rpk topic describe stg-orders --brokers broker:9092 >/dev/null 2>&1 || rpk topic create stg-orders --brokers broker:9092; rpk topic describe dds-orders --brokers broker:9092 >/dev/null 2>&1 || rpk topic create dds-orders --brokers broker:9092"]
+  stg:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      topics:
+        condition: service_completed_successfully
+    environment:
+      SERVICE_ROLE: stg
+      POSTGRES_DSN: host=postgres port=5432 dbname=orders user=orders password=local-test-only
+      KAFKA_BOOTSTRAP_SERVERS: broker:9092
+      KAFKA_GROUP_ID: stg-service
+      KAFKA_SOURCE_TOPIC: raw-orders
+      KAFKA_DESTINATION_TOPIC: stg-orders
+      REDIS_HOST: redis
+      REDIS_TLS: 'false'
+    ports:
+      - "18080:8080"
   dds:
     build: .
     depends_on:
