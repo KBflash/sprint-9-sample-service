@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dds-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: dds-service}
+  template:
+    metadata:
+      labels: {app: dds-service}
+    spec:
+      containers:
+        - name: dds
+          image: cr.yandex/REPLACE_REGISTRY/order-pipeline:1.0.0
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef: {name: order-pipeline-config}
+            - secretRef: {name: order-pipeline-secrets}
+          env:
+            - {name: SERVICE_ROLE, value: dds}
+            - {name: KAFKA_GROUP_ID, value: dds-service}
+            - {name: KAFKA_SOURCE_TOPIC, value: stg-service-orders}
+            - {name: KAFKA_DESTINATION_TOPIC, value: dds-service-orders}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001}
+          volumeMounts:
+            - {name: yandex-ca, mountPath: /etc/yandex-ca, readOnly: true}
+      volumes:
+        - name: yandex-ca
+          secret: {secretName: yandex-root-ca}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdm-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: cdm-service}
+  template:
+    metadata:
+      labels: {app: cdm-service}
+    spec:
+      containers:
+        - name: cdm
+          image: cr.yandex/REPLACE_REGISTRY/order-pipeline:1.0.0
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef: {name: order-pipeline-config}
+            - secretRef: {name: order-pipeline-secrets}
+          env:
+            - {name: SERVICE_ROLE, value: cdm}
+            - {name: KAFKA_GROUP_ID, value: cdm-service}
+            - {name: KAFKA_SOURCE_TOPIC, value: dds-service-orders}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001}
+          volumeMounts:
+            - {name: yandex-ca, mountPath: /etc/yandex-ca, readOnly: true}
+      volumes:
+        - name: yandex-ca
+          secret: {secretName: yandex-root-ca}
