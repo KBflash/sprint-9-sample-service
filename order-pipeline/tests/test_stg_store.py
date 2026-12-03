@@ -17,7 +17,7 @@ class StgStoreTests(unittest.TestCase):
         self.conn = psycopg2.connect(os.environ['CDM_TEST_DSN'])
         with self.conn, self.conn.cursor() as cur:
             cur.execute((Path(__file__).parent.parent / 'stg_schema.sql').read_text())
-            cur.execute('TRUNCATE stg.order_events, stg.outbox RESTART IDENTITY CASCADE')
+            cur.execute('TRUNCATE stg.order_events, stg.outbox, stg.order_latest RESTART IDENTITY CASCADE')
 
     def tearDown(self):
         self.conn.close()
@@ -33,6 +33,8 @@ class StgStoreTests(unittest.TestCase):
             self.assertEqual(cur.fetchone()[0], 2)
             cur.execute('SELECT payload->\'payload\'->>\'status\' FROM stg.outbox ORDER BY id')
             self.assertEqual([r[0] for r in cur.fetchall()], ['CLOSED', 'CANCELLED'])
+        msg['payload']['final_status'] = 'CLOSED'
+        self.assertTrue(save_order(self.conn, msg, Catalog()))
 
     def test_invalid_dictionary_does_not_write(self):
         msg = raw_order()
