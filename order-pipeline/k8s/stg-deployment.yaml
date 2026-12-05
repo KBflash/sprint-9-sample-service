@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stg-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: stg-service}
+  template:
+    metadata:
+      labels: {app: stg-service}
+    spec:
+      containers:
+        - name: stg
+          image: cr.yandex/crpjpt6e8ipjkp1i9gsa/order-pipeline:1.0.0
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef: {name: order-pipeline-config}
+            - secretRef: {name: order-pipeline-secrets}
+          env:
+            - {name: SERVICE_ROLE, value: stg}
+            - {name: KAFKA_GROUP_ID, value: stg-service}
+            - {name: KAFKA_SOURCE_TOPIC, value: raw-orders}
+            - {name: KAFKA_DESTINATION_TOPIC, value: stg-service-orders}
+            - {name: REDIS_TLS, value: 'true'}
+            - {name: REDIS_CA_FILE, value: /etc/yandex-ca/ca.crt}
+          ports:
+            - {name: health, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /health, port: health}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001}
+          volumeMounts:
+            - {name: yandex-ca, mountPath: /etc/yandex-ca, readOnly: true}
+      volumes:
+        - name: yandex-ca
+          secret: {secretName: yandex-root-ca}
